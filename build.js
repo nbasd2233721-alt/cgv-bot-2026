@@ -25,7 +25,7 @@ const loaderMin = await build({
   write: false,
   legalComments: 'none',
 });
-const loaderCode = loaderMin.outputFiles[0].text.trim().replace(/\\n/g, '');
+const loaderCode = loaderMin.outputFiles[0].text.trim().replace(/\n/g, '');
 const bookmarklet = 'javascript:' + encodeURI(loaderCode);
 
 const html = `<!doctype html>
