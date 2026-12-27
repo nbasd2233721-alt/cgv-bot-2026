@@ -158,7 +158,7 @@ function isSeatVisible(el) {
 }
 
 function findVisibleSeatButton(seatLocNo) {
-  const matches = document.querySelectorAll(`[role="dialog"] button[data-seatlocno="${CSS.escape(seatLocNo)}"]`);
+  const matches = document.querySelectorAll(`button[data-seatlocno="${CSS.escape(seatLocNo)}"]`);
   let best = null;
   let bestArea = 0;
   for (const el of matches) {
