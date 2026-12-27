@@ -1,6 +1,6 @@
 import { findBestCombo } from './priority.js';
 
-const ACCESSIBLE_RE = /preferential|disabledseat|wheelchair|장애인|휠체어/i;
+const ACCESSIBLE_RE = /disabledseat|wheelchair|장애인|휠체어/i;
 
 function isAccessibleSeat(btn) {
   const meta = [btn.className, btn.getAttribute('aria-label'), btn.getAttribute('title'),
@@ -9,11 +9,15 @@ function isAccessibleSeat(btn) {
 }
 
 function isVisible(el) {
-  if (typeof el.checkVisibility === 'function') {
-    return el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
-  }
   const r = el.getBoundingClientRect();
-  return r.width > 0 && r.height > 0;
+  if (r.width <= 0 || r.height <= 0) return false;
+  let p = el;
+  while (p && p !== document.body) {
+    const cs = getComputedStyle(p);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return false;
+    p = p.parentElement;
+  }
+  return true;
 }
 
 // 화면에 렌더링된 구매가능 좌석만 반환. 장애인 좌석은 상태와 무관하게 제외.
