@@ -22,8 +22,8 @@ export function collectAvailableSeats(root = document) {
 
     const text = (btn.textContent || '').trim();
     const seatRowNm = (btn.getAttribute('data-seatrownm') || text.match(/[A-Z]+/i)?.[0] || '').toUpperCase();
-    const seatNo = btn.getAttribute('data-seatno') || text.match(/\\d+/)?.[0] || '';
-    if (!seatRowNm || !/^\\d+$/.test(String(seatNo))) continue;
+    const seatNo = btn.getAttribute('data-seatno') || text.match(/\d+/)?.[0] || '';
+    if (!seatRowNm || !/^\d+$/.test(String(seatNo))) continue;
 
     byLoc.set(seatLocNo, {
       area,
