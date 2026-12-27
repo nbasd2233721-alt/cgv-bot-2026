@@ -1,47 +1,36 @@
-# cgv-bot-2026
+# CGV 개인용 좌석 선택 보조
 
-리뉴얼된 CGV.co.kr에서 동작하는 좌석 자동 예매 북마클릿.
-
-- 설치: https://h4r1b0.github.io/cgv-bot-2026/
-- 원조: https://github.com/ryubro/CGV-Bot (2015, jQuery 북마클릿)
-- 분석 기반: 별도 프로젝트 `cgv-seat` (Python + Playwright CDP)
+CGV 좌석 선택 화면에 이미 표시된 DOM 좌석 버튼을 읽어 선호 좌석 조합을 감시하고, 조건에 맞는 좌석이 나타나면 선택완료 단계까지 보조하는 북마클릿입니다.
 
 ## 동작 방식
 
-1. 로더 북마클릿이 GitHub Pages에 호스팅된 번들을 주입.
-2. `sessionStorage`에서 예매 컨텍스트(siteNo, scnYmd, scnsNo, scnSseq, custNo, 인원수)를 읽음.
-3. 사용자가 선호 좌석을 우선순위 순으로 클릭.
-4. 완료 후 `/cnm/atkt/searchIfSeatData`를 7초 간격으로 폴링.
-5. 선호 좌석 중 연석 N개 조합 발견 시 `/cnm/seatTemp/seatTempPrmp`로 자동 선점.
-6. 성공 시 벨/배너/탭 제목 깜빡임으로 알림 — 사용자는 브라우저로 돌아와 수동 결제.
+1. CGV에 로그인하고 영화/회차/관람 인원을 선택한 뒤 좌석맵을 엽니다.
+2. 북마크바의 CGV 좌석 선택 보조를 실행합니다.
+3. 화면에서 현재 선택 가능한 좌석을 선호 순서대로 클릭해 번호를 붙입니다.
+4. 인원 수를 맞추고 감시 시작을 누릅니다.
+5. 프로그램은 브라우저 화면에 렌더링된 `button[data-seatlocno]` 요소만 주기적으로 확인합니다.
+6. 선호 좌석 중 연속 좌석 조합이 화면에 나타나면 해당 좌석 선택과 선택완료를 시도합니다.
+7. 결제 페이지에서 좌석과 인원을 확인하고 결제는 사용자가 직접 진행합니다.
+
+## 개인정보 및 네트워크
+
+- CGV API를 직접 호출하지 않습니다.
+- 로그인 토큰, 고객 번호, 서명 키를 읽거나 저장하지 않습니다.
+- 좌석 상태는 현재 페이지 DOM에 표시된 버튼의 `disabled` 상태를 기준으로 판단합니다.
+- 페이지가 좌석 상태를 갱신하지 않으면 새 좌석을 감지할 수 없습니다.
+- 이 도구는 좌석 예약 성공이나 좌석 확보를 보장하지 않습니다.
+
+## 제한 사항
+
+- 선호 좌석은 설정 시점에 화면에서 클릭 가능한 좌석만 지정할 수 있습니다.
+- CGV가 좌석맵을 닫거나 화면 구조를 변경하면 감시/선택이 중단될 수 있습니다.
+- CGV 이용약관과 예매 정책을 준수하고, 자동화 사용이 허용되는지 확인하세요.
+- 최종 결제와 개인정보/인증 절차는 직접 진행해야 합니다.
 
 ## 개발
 
 ```bash
 npm install
-npm test              # vitest
-npm run build         # esbuild → dist/cgv-bot.js + dist/index.html
-npm run deploy        # gh-pages로 배포
+npm test
+npm run build
 ```
-
-## 파일 구조
-
-- `src/main.js` — 엔트리 (페이지 가드 + UI 조립 + 이벤트 바인딩)
-- `src/context.js` — sessionStorage 파싱
-- `src/api.js` — CGV API (`credentials: 'include'`)
-- `src/priority.js` — 연석 탐색 + 통로 감지
-- `src/monitor.js` — 폴링 루프 + 백오프
-- `src/ui.js` — 배너/완료 버튼/좌석 뱃지
-- `src/notify.js` — 벨/탭 제목 깜빡임
-- `loader.js` — 북마클릿 로더 소스
-- `build.js` — 빌드 스크립트
-
-## 주의
-
-- 폴링 간격 5초 미만은 차단 위험 → 최소 5초 하드코딩.
-- CGV 로그인 세션은 별도로 해야 함.
-- 개인 편의용. CGV.co.kr 측의 권리는 해당 권리자에게 있음.
-
-## License
-
-MIT. 원조 CGV-Bot (© 2015 ByoungYong Kim) 계승.
