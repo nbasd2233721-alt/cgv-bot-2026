@@ -4,9 +4,10 @@ import { createMonitor } from './monitor.js';
 import { proceedToPayment } from './spa.js';
 
 const STATE_KEY = '__cgvBot2026__';
+const ACCESSIBLE_RE = /preferential|disabledseat|wheelchair|장애인|휠체어/i;
 
 function pageGuard() {
-  const okHost = /(^|\.)cgv\.co\.kr$/.test(location.hostname);
+  const okHost = /(^|\\.)cgv\\.co\\.kr$/.test(location.hostname);
   if (!okHost) { alert('CGV.co.kr에서 실행하세요.'); return false; }
   return true;
 }
@@ -19,12 +20,18 @@ function isVisible(el) {
   return r.width > 0 && r.height > 0;
 }
 
-// 미니맵과 전체 좌석맵에 같은 좌석 버튼이 있을 수 있어 가장 큰 표시 요소만 사용.
+function isAccessibleSeat(btn) {
+  const meta = [btn.className, btn.getAttribute('aria-label'), btn.getAttribute('title'),
+    btn.getAttribute('data-seattype'), btn.getAttribute('data-seatkind')].join(' ');
+  return ACCESSIBLE_RE.test(meta);
+}
+
+// 미니맵/전체맵 중 실제 화면에 표시된 가장 큰 버튼만 사용한다.
 function collectSeatButtons() {
   const byLoc = new Map();
   for (const btn of document.querySelectorAll('button[data-seatlocno]')) {
     const loc = btn.getAttribute('data-seatlocno');
-    if (!loc || !isVisible(btn)) continue;
+    if (!loc || !isVisible(btn) || isAccessibleSeat(btn)) continue;
     const r = btn.getBoundingClientRect();
     const area = r.width * r.height;
     const prev = byLoc.get(loc);
@@ -37,8 +44,26 @@ function seatMetaFromBtn(btn) {
   const locNo = btn.getAttribute('data-seatlocno');
   const text = (btn.textContent || '').trim();
   const row = btn.getAttribute('data-seatrownm') || text.match(/[A-Z]+/i)?.[0] || '';
-  const numText = btn.getAttribute('data-seatno') || text.match(/\d+/)?.[0] || '';
+  const numText = btn.getAttribute('data-seatno') || text.match(/\\d+/)?.[0] || '';
   return { locNo, row: row.toUpperCase(), num: parseInt(numText, 10) || 0 };
+}
+
+// disabled 버튼은 브라우저가 pointer event target에서 제외할 수 있으므로
+// 포인터 좌표가 좌석 버튼의 사각형 안에 있는지로 판매완료 좌석도 찾아낸다.
+function findSeatAtPointer(e) {
+  const direct = e.target?.closest?.('button[data-seatlocno]');
+  if (direct && isVisible(direct) && !isAccessibleSeat(direct)) return direct;
+  const x = e.clientX, y = e.clientY;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  let best = null, bestArea = Infinity;
+  for (const btn of collectSeatButtons()) {
+    const r = btn.getBoundingClientRect();
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+      const area = r.width * r.height;
+      if (area < bestArea) { best = btn; bestArea = area; }
+    }
+  }
+  return best;
 }
 
 function init() {
@@ -53,7 +78,7 @@ function init() {
     return;
   }
 
-  const banner = mountBanner('관람 인원을 고르고 현재 선택 가능한 좌석 중 선호 좌석을 순서대로 클릭하세요.');
+  const banner = mountBanner('갈색 판매완료 좌석도 클릭해 선호 순위로 등록할 수 있습니다. 장애인 좌석은 제외됩니다.');
   const preferred = [];
   let monitor = null;
   let currentCount = 2;
@@ -72,10 +97,7 @@ function init() {
 
   const ctrl = mountControlBar({
     initialCount: 2,
-    onCountChange: (n) => {
-      currentCount = n;
-      updateBannerAndStart();
-    },
+    onCountChange: (n) => { currentCount = n; updateBannerAndStart(); },
     onStart: (n) => {
       if (preferred.length < n) return;
       detachSeatPicker();
@@ -85,20 +107,16 @@ function init() {
         count: n,
         interval: 1200,
         onPoll: (seats) => {
-          const now = new Date().toTimeString().slice(0, 8);
-          banner.set(`화면 감시 중… ${seats.length}개 좌석 확인 · ${now}`, 'ok');
+          banner.set(`화면 감시 중… ${seats.length}개 구매가능 좌석 확인 · ${new Date().toTimeString().slice(0, 8)}`, 'ok');
         },
         onAvailable: async (combo) => {
           const label = combo.map(s => s.seatRowNm + s.seatNo).join(', ');
-          banner.set(`🔔 조건에 맞는 좌석 감지: ${label} — 선택을 진행합니다.`, 'alert');
+          banner.set(`🔔 취소표 감지: ${label} — 선택을 진행합니다.`, 'alert');
           bell();
-          blinkTitle('🔔 CGV 좌석 확인');
+          blinkTitle('🔔 CGV 취소표 확인');
           detachSeatPicker();
           try {
-            await proceedToPayment(combo, {
-              log: (m) => console.log('[cgv-bot]', m),
-              count: n,
-            });
+            await proceedToPayment(combo, { log: m => console.log('[cgv-bot]', m), count: n });
             banner.set('좌석 선택완료. 좌석/인원을 확인한 뒤 결제는 직접 진행하세요.', 'ok');
           } catch (e) {
             banner.set(`자동 선택 중단: ${e.message} — 화면에서 직접 확인하세요.`, 'warn');
@@ -117,35 +135,27 @@ function init() {
       monitor.start();
     },
     onStop: () => {
-      monitor?.stop();
-      monitor = null;
-      stopBlink();
-      attachSeatPicker();
+      monitor?.stop(); monitor = null; stopBlink(); attachSeatPicker();
       banner.set('감시 중지됨 — 좌석/인원 조정 후 다시 시작할 수 있습니다.');
     },
   });
 
   function renumber() {
-    preferred.forEach((p, i) => {
-      p.priority = i + 1;
-      setBadge(p.el, p.priority);
-    });
+    preferred.forEach((p, i) => { p.priority = i + 1; setBadge(p.el, p.priority); });
     updateBannerAndStart();
   }
-
   function updateBannerAndStart() {
     ctrl.setEnabled(preferred.length >= currentCount);
-    banner.set(`선호 좌석 ${preferred.length} / 필요 인원 ${currentCount} — 선호 순서대로 선택하세요.`);
+    banner.set(`선호 좌석 ${preferred.length} / 필요 인원 ${currentCount} — 갈색 좌석도 등록할 수 있습니다.`);
   }
-
   function togglePreferred(btn) {
-    if (btn.disabled) return;
-    const { row, num } = seatMetaFromBtn(btn);
-    if (!row || !num) {
+    if (isAccessibleSeat(btn)) return;
+    const { row, num, locNo } = seatMetaFromBtn(btn);
+    if (!row || !num || !locNo) {
       banner.set('좌석 행/번호를 읽지 못했습니다. 다른 좌석을 선택해 주세요.', 'warn');
       return;
     }
-    const idx = preferred.findIndex(p => p.locNo === btn.getAttribute('data-seatlocno'));
+    const idx = preferred.findIndex(p => p.locNo === locNo);
     if (idx >= 0) {
       setBadge(preferred[idx].el, null);
       preferred.splice(idx, 1);
@@ -154,10 +164,10 @@ function init() {
     }
     renumber();
   }
-
   function onDocPointerDown(e) {
-    const btn = e.target.closest && e.target.closest('button[data-seatlocno]');
+    const btn = findSeatAtPointer(e);
     if (!btn) return;
+    // 선택용 포인터 동작을 가로채 CGV의 판매완료/구매가능 클릭 동작과 분리한다.
     e.preventDefault();
     e.stopImmediatePropagation();
     togglePreferred(btn);
@@ -165,15 +175,9 @@ function init() {
 
   attachSeatPicker();
   renumber();
-
   const teardown = () => {
-    monitor?.stop();
-    stopBlink();
-    detachSeatPicker();
-    clearAllUi();
-    delete window[STATE_KEY];
+    monitor?.stop(); stopBlink(); detachSeatPicker(); clearAllUi(); delete window[STATE_KEY];
   };
   window[STATE_KEY] = { teardown };
 }
-
 init();
