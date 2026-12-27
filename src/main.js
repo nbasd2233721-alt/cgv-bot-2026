@@ -6,7 +6,7 @@ import { proceedToPayment } from './spa.js';
 const STATE_KEY = '__cgvBot2026__';
 
 function pageGuard() {
-  const okHost = /(^|\\.)cgv\\.co\\.kr$/.test(location.hostname);
+  const okHost = /(^|\.)cgv\.co\.kr$/.test(location.hostname);
   if (!okHost) { alert('CGV.co.kr에서 실행하세요.'); return false; }
   return true;
 }
