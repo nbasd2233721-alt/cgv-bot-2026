@@ -1,7 +1,7 @@
 import { mountBanner, mountControlBar, setBadge, clearAllUi } from './ui.js';
 import { bell, blinkTitle, stopBlink } from './notify.js';
 import { createMonitor } from './monitor.js';
-import { proceedToPayment, refreshSeatsInPlace } from './spa.js';
+import { proceedToPayment, reopenSeatMap } from './spa.js';
 
 const STATE_KEY = '__cgvBot2026__';
 const ACCESSIBLE_RE = /disabledseat|wheelchair|장애인|휠체어/i;
@@ -87,15 +87,25 @@ function init() {
   let monitor = null;
   let currentCount = 2;
   let seatPickerAttached = false;
+  let dragPointerId = null;
+  let dragSeen = new Set();
 
   function attachSeatPicker() {
     if (seatPickerAttached) return;
     document.addEventListener('pointerdown', onDocPointerDown, true);
+    document.addEventListener('pointermove', onDocPointerMove, true);
+    document.addEventListener('pointerup', onDocPointerEnd, true);
+    document.addEventListener('pointercancel', onDocPointerEnd, true);
     seatPickerAttached = true;
   }
   function detachSeatPicker() {
     if (!seatPickerAttached) return;
     document.removeEventListener('pointerdown', onDocPointerDown, true);
+    document.removeEventListener('pointermove', onDocPointerMove, true);
+    document.removeEventListener('pointerup', onDocPointerEnd, true);
+    document.removeEventListener('pointercancel', onDocPointerEnd, true);
+    dragPointerId = null;
+    dragSeen.clear();
     seatPickerAttached = false;
   }
 
@@ -110,7 +120,7 @@ function init() {
         preferred: preferred.map(p => ({ row: p.row, num: p.num, priority: p.priority })),
         count: n,
         interval: 5000,
-        onRefresh: () => refreshSeatsInPlace(n),
+        onRefresh: () => reopenSeatMap(),
         onPoll: (seats) => {
           banner.set(`화면 감시 중… ${seats.length}개 구매가능 좌석 확인 · ${new Date().toTimeString().slice(0, 8)}`, 'ok');
         },
@@ -172,10 +182,30 @@ function init() {
   function onDocPointerDown(e) {
     const btn = findSeatAtPointer(e);
     if (!btn) return;
-    // 선택용 포인터 동작을 가로채 CGV의 판매완료/구매가능 클릭 동작과 분리한다.
     e.preventDefault();
     e.stopImmediatePropagation();
+    dragPointerId = e.pointerId;
+    dragSeen = new Set();
+    const loc = btn.getAttribute('data-seatlocno');
+    if (loc) dragSeen.add(loc);
     togglePreferred(btn);
+  }
+  function onDocPointerMove(e) {
+    if (dragPointerId === null || e.pointerId !== dragPointerId) return;
+    if (e.buttons === 0) { onDocPointerEnd(e); return; }
+    const btn = findSeatAtPointer(e);
+    if (!btn) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const loc = btn.getAttribute('data-seatlocno');
+    if (!loc || dragSeen.has(loc)) return;
+    dragSeen.add(loc);
+    togglePreferred(btn);
+  }
+  function onDocPointerEnd(e) {
+    if (dragPointerId === null || (e.pointerId !== undefined && e.pointerId !== dragPointerId)) return;
+    dragPointerId = null;
+    dragSeen.clear();
   }
 
   attachSeatPicker();
