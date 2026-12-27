@@ -7,7 +7,7 @@ const STATE_KEY = '__cgvBot2026__';
 const ACCESSIBLE_RE = /disabledseat|wheelchair|장애인|휠체어/i;
 
 function pageGuard() {
-  const okHost = /(^|\\.)cgv\\.co\\.kr$/.test(location.hostname);
+  const okHost = /(^|\.)cgv\.co\.kr$/.test(location.hostname);
   if (!okHost) { alert('CGV.co.kr에서 실행하세요.'); return false; }
   return true;
 }
@@ -48,7 +48,7 @@ function seatMetaFromBtn(btn) {
   const locNo = btn.getAttribute('data-seatlocno');
   const text = (btn.textContent || '').trim();
   const row = btn.getAttribute('data-seatrownm') || text.match(/[A-Z]+/i)?.[0] || '';
-  const numText = btn.getAttribute('data-seatno') || text.match(/\\d+/)?.[0] || '';
+  const numText = btn.getAttribute('data-seatno') || text.match(/\d+/)?.[0] || '';
   return { locNo, row: row.toUpperCase(), num: parseInt(numText, 10) || 0 };
 }
 
