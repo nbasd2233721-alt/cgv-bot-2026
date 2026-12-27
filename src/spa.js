@@ -150,7 +150,7 @@ function findCountButton(n) {
 
 // 좌석맵 모달은 닫지 않고 CGV 자체 ↻ 버튼으로 좌석 데이터만 갱신.
 // ↻ 부작용으로 인원 선택이 리셋되므로 savedCount 로 즉시 재선택.
-async function refreshSeatsInPlace(savedCount) {
+export async function refreshSeatsInPlace(savedCount) {
   const refresh = findRefreshButton();
   if (!refresh) throw new Error('새로고침 버튼 미발견');
   refresh.click();
