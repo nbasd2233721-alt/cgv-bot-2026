@@ -37,7 +37,7 @@ function seatMetaFromBtn(btn) {
   const locNo = btn.getAttribute('data-seatlocno');
   const text = (btn.textContent || '').trim();
   const row = btn.getAttribute('data-seatrownm') || text.match(/[A-Z]+/i)?.[0] || '';
-  const numText = btn.getAttribute('data-seatno') || text.match(/\\d+/)?.[0] || '';
+  const numText = btn.getAttribute('data-seatno') || text.match(/\d+/)?.[0] || '';
   return { locNo, row: row.toUpperCase(), num: parseInt(numText, 10) || 0 };
 }
 
