@@ -79,10 +79,19 @@ function findSeatButton(seatLocNo) {
   return best;
 }
 
+function isElementVisible(el) {
+  if (!el) return false;
+  if (typeof el.checkVisibility === 'function' &&
+      !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}
+
 function findSeatMapModal() {
   const candidates = document.querySelectorAll('[class*="bot-modal"], [class*="modal"][class*="seat"], [role="dialog"]');
   for (const c of candidates) {
-    if (c.querySelector('button[data-seatlocno]')) return c;
+    const seat = [...c.querySelectorAll('button[data-seatlocno]')].find(isElementVisible);
+    if (seat && isElementVisible(c)) return c;
   }
   return null;
 }
@@ -106,15 +115,17 @@ function findModalCloseButton(modal) {
 }
 
 function findOpenSeatMapButton() {
-  const wrap = document.querySelector('[class*="seatSelectWrap"]');
-  if (wrap) {
-    for (const btn of wrap.querySelectorAll('button')) {
-      if (btn.textContent.trim() === '선택') return btn;
-    }
+  // 실제 CGV 좌석 선택 영역에서 확인된 버튼 클래스
+  const exact = document.querySelectorAll('button.cnms01520_btnBgAnimation__YKH0l');
+  for (const btn of exact) {
+    if (btn.textContent.trim() === '선택' && !btn.disabled && isElementVisible(btn)) return btn;
   }
+
+  // 클래스 해시가 바뀌어도 동작하도록 텍스트 기반 fallback 유지
   for (const btn of document.querySelectorAll('button')) {
-    const t = btn.textContent.trim();
-    if (t === '선택' && !btn.getAttribute('data-seatlocno') && !btn.closest('.rzpp-mini-map')) return btn;
+    if (btn.textContent.trim() !== '선택' || btn.disabled) continue;
+    if (btn.hasAttribute('data-seatlocno') || btn.closest('.rzpp-mini-map')) continue;
+    if (isElementVisible(btn)) return btn;
   }
   return null;
 }
@@ -136,19 +147,23 @@ function findCountButton(n) {
 }
 
 export async function reopenSeatMap() {
+  // 이미 닫혀 있다면 닫기 동작을 건너뛰고 곧바로 '선택' 버튼을 누른다.
   const modal = findSeatMapModal();
-  if (!modal) throw new Error('좌석맵 모달 미발견');
-  const close = findModalCloseButton(modal);
-  if (!close) throw new Error('좌석맵 닫기 버튼 미발견');
-  close.click();
-  const closed = await waitFor(() => !findSeatMapModal(), { timeoutMs: 3000, intervalMs: 80 });
-  if (!closed) throw new Error('좌석맵 닫기 확인 시간 초과');
-  const openBtn = findOpenSeatMapButton();
+  if (modal) {
+    const close = findModalCloseButton(modal);
+    if (!close) throw new Error('좌석맵 닫기 버튼 미발견');
+    close.click();
+    const closed = await waitFor(() => !findSeatMapModal(), { timeoutMs: 4000, intervalMs: 100 });
+    if (!closed) throw new Error('좌석맵 닫기 확인 시간 초과');
+  }
+
+  const openBtn = await waitFor(findOpenSeatMapButton, { timeoutMs: 4000, intervalMs: 100 });
   if (!openBtn) throw new Error('좌석맵 열기(선택) 버튼 미발견');
   openBtn.click();
-  const opened = await waitFor(() => findSeatMapModal(), { timeoutMs: 5000, intervalMs: 100 });
+
+  const opened = await waitFor(() => findSeatMapModal(), { timeoutMs: 7000, intervalMs: 100 });
   if (!opened) throw new Error('좌석맵 다시 열기 시간 초과');
-  await waitFor(() => [...document.querySelectorAll('button[data-seatlocno]')].some(b => !b.disabled), { timeoutMs: 3000, intervalMs: 100 });
+  await waitFor(() => [...document.querySelectorAll('button[data-seatlocno]')].some(b => isElementVisible(b) && !b.disabled), { timeoutMs: 5000, intervalMs: 100 });
 }
 
 
