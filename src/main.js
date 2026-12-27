@@ -4,7 +4,7 @@ import { createMonitor } from './monitor.js';
 import { proceedToPayment } from './spa.js';
 
 const STATE_KEY = '__cgvBot2026__';
-const ACCESSIBLE_RE = /preferential|disabledseat|wheelchair|장애인|휠체어/i;
+const ACCESSIBLE_RE = /disabledseat|wheelchair|장애인|휠체어/i;
 
 function pageGuard() {
   const okHost = /(^|\\.)cgv\\.co\\.kr$/.test(location.hostname);
@@ -13,11 +13,15 @@ function pageGuard() {
 }
 
 function isVisible(el) {
-  if (typeof el.checkVisibility === 'function') {
-    return el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
-  }
   const r = el.getBoundingClientRect();
-  return r.width > 0 && r.height > 0;
+  if (r.width <= 0 || r.height <= 0) return false;
+  let p = el;
+  while (p && p !== document.body) {
+    const cs = getComputedStyle(p);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return false;
+    p = p.parentElement;
+  }
+  return true;
 }
 
 function isAccessibleSeat(btn) {
