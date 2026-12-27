@@ -43,12 +43,17 @@ export function collectAvailableSeats(root = document) {
   return [...byLoc.values()].map(x => x.seat);
 }
 
-export function createMonitor({ preferred, count, interval = 1200, onAvailable, onPoll, onError }) {
+export function createMonitor({ preferred, count, interval = 5000, onRefresh, onAvailable, onPoll, onError }) {
   const iv = Math.max(500, interval);
-  let timer = null, running = false;
-  function tick() {
-    if (!running) return;
+  let timer = null, running = false, polling = false;
+
+  async function tick() {
+    if (!running || polling) return;
+    polling = true;
     try {
+      // 먼저 CGV 화면 자체의 새로고침 동작을 실행하고, 갱신된 DOM을 검사한다.
+      if (onRefresh) await onRefresh();
+      if (!running) return;
       const seats = collectAvailableSeats();
       onPoll?.(seats);
       const combo = findBestCombo(preferred, seats, count);
@@ -59,9 +64,14 @@ export function createMonitor({ preferred, count, interval = 1200, onAvailable, 
         Promise.resolve(onAvailable?.(combo, seats)).catch(e => onError?.(e, 'handler'));
         return;
       }
-    } catch (e) { onError?.(e, 'scan'); }
+    } catch (e) {
+      onError?.(e, 'refresh-or-scan');
+    } finally {
+      polling = false;
+    }
     if (running) timer = setTimeout(tick, iv);
   }
+
   return {
     start() { if (running) return; running = true; timer = setTimeout(tick, 0); },
     stop() { running = false; if (timer) clearTimeout(timer); timer = null; },
