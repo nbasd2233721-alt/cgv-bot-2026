@@ -109,7 +109,7 @@ function init() {
       monitor = createMonitor({
         preferred: preferred.map(p => ({ row: p.row, num: p.num, priority: p.priority })),
         count: n,
-        interval: 1200,
+        interval: 5000,
         onPoll: (seats) => {
           banner.set(`화면 감시 중… ${seats.length}개 구매가능 좌석 확인 · ${new Date().toTimeString().slice(0, 8)}`, 'ok');
         },
