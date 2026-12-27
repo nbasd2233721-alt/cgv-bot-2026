@@ -119,19 +119,6 @@ function findOpenSeatMapButton() {
   return null;
 }
 
-function findRefreshButton() {
-  // 관람인원 섹션 헤더 옆의 새로고침 버튼 (CGV 자체 UI)
-  const headers = document.querySelectorAll('h1, h2, h3, h4');
-  for (const h of headers) {
-    if (h.textContent.trim() === '관람인원') {
-      const btn = h.parentElement?.querySelector('button[title="새로고침"]');
-      if (btn) return btn;
-    }
-  }
-  // fallback: title=새로고침 첫 번째
-  return document.querySelector('button[title="새로고침"]');
-}
-
 function findCountButton(n) {
   if (!n) return null;
   // "일반" 행 우선 (aria-label="N 선택")
@@ -148,37 +135,20 @@ function findCountButton(n) {
   return document.querySelector(`button.btn-num[aria-label="${n} 선택"]`);
 }
 
-// 좌석맵 모달은 닫지 않고 CGV 자체 ↻ 버튼으로 좌석 데이터만 갱신.
-// ↻ 부작용으로 인원 선택이 리셋되므로 savedCount 로 즉시 재선택.
-export async function refreshSeatsInPlace(savedCount) {
-  const refresh = findRefreshButton();
-  if (!refresh) throw new Error('새로고침 버튼 미발견');
-  refresh.click();
-  if (!savedCount) return;
-  // 인원 버튼이 리셋 후 다시 렌더될 때까지 잠깐 대기
-  const numBtn = await waitFor(
-    () => {
-      const b = findCountButton(savedCount);
-      if (!b) return null;
-      if (b.getAttribute('aria-pressed') === 'true') return b; // 이미 적용됨
-      return b;
-    },
-    { timeoutMs: 3000, intervalMs: 80 }
-  );
-  if (numBtn && numBtn.getAttribute('aria-pressed') !== 'true') numBtn.click();
-}
-
-async function reopenSeatMap() {
+export async function reopenSeatMap() {
   const modal = findSeatMapModal();
   if (!modal) throw new Error('좌석맵 모달 미발견');
   const close = findModalCloseButton(modal);
   if (!close) throw new Error('좌석맵 닫기 버튼 미발견');
   close.click();
-  await waitFor(() => !findSeatMapModal(), { timeoutMs: 3000 });
+  const closed = await waitFor(() => !findSeatMapModal(), { timeoutMs: 3000, intervalMs: 80 });
+  if (!closed) throw new Error('좌석맵 닫기 확인 시간 초과');
   const openBtn = findOpenSeatMapButton();
   if (!openBtn) throw new Error('좌석맵 열기(선택) 버튼 미발견');
   openBtn.click();
-  await waitFor(() => document.querySelector('button[data-seatlocno]'), { timeoutMs: 5000 });
+  const opened = await waitFor(() => findSeatMapModal(), { timeoutMs: 5000, intervalMs: 100 });
+  if (!opened) throw new Error('좌석맵 다시 열기 시간 초과');
+  await waitFor(() => [...document.querySelectorAll('button[data-seatlocno]')].some(b => !b.disabled), { timeoutMs: 3000, intervalMs: 100 });
 }
 
 
