@@ -181,67 +181,65 @@ async function reopenSeatMap() {
   await waitFor(() => document.querySelector('button[data-seatlocno]'), { timeoutMs: 5000 });
 }
 
+
 export async function proceedToPayment(combo, { log, count } = {}) {
-  const say = (m) => { if (log) log(m); };
+  const say = (m) => {
+    if (log) log(m);
+  };
 
-  const firstLoc = combo[0].seatLocNo;
-  say(`좌석 버튼 활성화 대기: ${firstLoc}`);
-  // 짧게 기다렸다 안 되면 바로 ↻ 새로고침으로 넘어감. 이미 활성화돼 있으면 waitFor 는 즉시 반환.
-  let seatBtn = await waitFor(() => {
-    const b = findSeatButton(firstLoc);
-    return b && !b.disabled ? b : null;
-  }, { timeoutMs: 500, intervalMs: 50 });
-
-  if (!seatBtn) {
-    // 1차: CGV 자체 ↻ 새로고침 — 좌석맵 모달 유지, 인원만 자동 재선택
-    try {
-      say('DOM 미갱신 — ↻ 새로고침으로 좌석 데이터만 갱신 (모달 유지)');
-      await refreshSeatsInPlace(count);
-      seatBtn = await waitFor(() => {
-        const b = findSeatButton(firstLoc);
-        return b && !b.disabled ? b : null;
-      }, { timeoutMs: 5000 });
-    } catch (e) {
-      say(`↻ 새로고침 실패: ${e.message}`);
-    }
+  if (!Array.isArray(combo) || combo.length === 0) {
+    throw new Error('선택할 좌석 정보가 없습니다.');
   }
 
-  if (!seatBtn) {
-    // 2차 fallback: 모달 닫고 다시 열기 (부작용 큼 — 인원/좌석맵 리셋)
-    say('↻로 해결 안 됨 — 좌석맵 닫기/다시열기로 재시도');
-    await reopenSeatMap();
-    seatBtn = await waitFor(() => {
-      const b = findSeatButton(firstLoc);
+  // 좌석맵이 열린 상태인지 확인
+  if (!findSeatMapModal()) {
+    throw new Error('좌석맵 모달이 열려 있지 않습니다.');
+  }
+
+  // 좌석 버튼 활성화 대기
+  for (const seat of combo) {
+    const locNo = seat.seatLocNo;
+
+    say(`좌석 활성화 확인: ${seat.seatRowNm}${seat.seatNo}`);
+
+    let seatBtn = await waitFor(() => {
+      const b = findSeatButton(locNo);
       return b && !b.disabled ? b : null;
-    }, { timeoutMs: 6000 });
+    }, { timeoutMs: 3000, intervalMs: 100 });
+
+    if (!seatBtn) {
+      say('좌석 상태 갱신이 필요합니다.');
+      throw new Error(
+        `${seat.seatRowNm}${seat.seatNo} 좌석이 현재 선택 불가능합니다.`
+      );
+    }
+
+    // 실제 좌석 선택
+    say(`좌석 선택: ${seat.seatRowNm}${seat.seatNo}`);
+    seatBtn.click();
+
+    await wait(300);
   }
-  if (!seatBtn) throw new Error('좌석 버튼이 활성화되지 않음 — 수동 확인 필요');
 
-  say(`좌석 클릭: ${combo[0].seatRowNm}${combo[0].seatNo}`);
-  seatBtn.click();
-
+  // 선택완료 버튼 확인
   say('선택완료 버튼 활성화 대기');
-  const doneBtn = await waitFor(findDoneButton, { timeoutMs: 4000 });
-  if (!doneBtn) throw new Error('선택완료 버튼이 활성화되지 않음');
 
-  say('선택완료 클릭');
+  const doneBtn = await waitFor(
+    findDoneButton,
+    { timeoutMs: 4000, intervalMs: 100 }
+  );
+
+  if (!doneBtn) {
+    throw new Error('선택완료 버튼을 찾지 못했습니다.');
+  }
+
+  say('좌석 선택 완료 버튼을 누릅니다.');
+
   doneBtn.click();
 
-  say('결제하기 버튼 대기 (1/2)');
-  const payBtn = await waitFor(findPayButton, { timeoutMs: 8000 });
-  if (!payBtn) {
-    say('결제하기 버튼 미발견 — SPA가 이미 결제 페이지로 이동했을 수 있음');
-    return;
-  }
-  say('결제하기 클릭 (1/2)');
-  payBtn.click();
+  // 결제 화면으로 넘어가는 것은 사용자가 직접 진행
+  say('좌석 선택 단계 완료!');
+  say('결제 화면에서 좌석과 인원을 확인한 후 직접 진행하세요.');
 
-  say('결제 전 확인 모달 대기 (2/2)');
-  const confirmBtn = await waitFor(findConfirmPayButton, { timeoutMs: 5000 });
-  if (!confirmBtn) {
-    say('확인 모달 결제하기 미발견 — 모달이 안 떴거나 이미 결제 페이지로 이동했을 수 있음 (수동 확인 필요)');
-    return;
-  }
-  say('결제하기 클릭 (2/2 — 확인 모달)');
-  confirmBtn.click();
+  return true;
 }
