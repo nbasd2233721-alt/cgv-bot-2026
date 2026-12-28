@@ -146,6 +146,21 @@ function findCountButton(n) {
   return document.querySelector(`button.btn-num[aria-label="${n} 선택"]`);
 }
 
+export async function refreshSeatMap() {
+  // 관람인원 영역의 실제 새로고침 아이콘(SVG path)으로 버튼을 찾는다.
+  const path = document.querySelector('path[d^="M17.032 7.92143"]');
+  const button = path?.closest('button');
+  if (!button || button.disabled || !isElementVisible(button)) {
+    throw new Error('관람인원 옆 새로고침 버튼을 찾지 못했습니다.');
+  }
+
+  button.click();
+
+  // 새로고침 요청 및 좌석 DOM 반영을 기다린다.
+  await wait(1200);
+  return true;
+}
+
 export async function reopenSeatMap() {
   // 이미 닫혀 있다면 닫기 동작을 건너뛰고 곧바로 '선택' 버튼을 누른다.
   const modal = findSeatMapModal();
