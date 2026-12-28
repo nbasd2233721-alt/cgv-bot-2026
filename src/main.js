@@ -1,7 +1,7 @@
 import { mountBanner, mountControlBar, setBadge, clearAllUi } from './ui.js';
 import { bell, blinkTitle, stopBlink } from './notify.js';
 import { createMonitor } from './monitor.js';
-import { proceedToPayment, reopenSeatMap } from './spa.js';
+import { proceedToPayment, refreshSeatMap } from './spa.js';
 
 const STATE_KEY = '__cgvBot2026__';
 const ACCESSIBLE_RE = /disabledseat|wheelchair|장애인|휠체어/i;
@@ -120,7 +120,7 @@ function init() {
         preferred: preferred.map(p => ({ row: p.row, num: p.num, priority: p.priority })),
         count: n,
         interval: 7000,
-        onRefresh: () => reopenSeatMap(),
+        onRefresh: () => refreshSeatMap(),
         onPoll: (seats) => {
           banner.set(`화면 감시 중… ${seats.length}개 구매가능 좌석 확인 · ${new Date().toTimeString().slice(0, 8)}`, 'ok');
         },
