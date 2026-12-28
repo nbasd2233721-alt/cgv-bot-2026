@@ -120,7 +120,7 @@ function init() {
         preferred: preferred.map(p => ({ row: p.row, num: p.num, priority: p.priority })),
         count: n,
         interval: 7000,
-        onRefresh: () => refreshSeatMap(),
+        onRefresh: () => refreshSeatMap(n),
         onPoll: (seats) => {
           banner.set(`화면 감시 중… ${seats.length}개 구매가능 좌석 확인 · ${new Date().toTimeString().slice(0, 8)}`, 'ok');
         },
@@ -132,7 +132,7 @@ function init() {
           detachSeatPicker();
           try {
             await proceedToPayment(combo, { log: m => console.log('[cgv-bot]', m), count: n });
-            banner.set('좌석 선택완료. 좌석/인원을 확인한 뒤 결제는 직접 진행하세요.', 'ok');
+            banner.set('결제 전 확인 화면까지 이동했습니다. 최종 결제와 인증은 직접 진행하세요.', 'ok');
           } catch (e) {
             banner.set(`자동 선택 중단: ${e.message} — 화면에서 직접 확인하세요.`, 'warn');
           } finally {
