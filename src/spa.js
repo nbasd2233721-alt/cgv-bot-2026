@@ -139,25 +139,48 @@ function findCountButton(n) {
     const group = lb.parentElement;
     if (!group) continue;
     for (const b of group.querySelectorAll('button.btn-num')) {
-      if (b.textContent.trim() === String(n)) return b;
+      if (b.textContent.trim() === String(n) && isElementVisible(b)) return b;
     }
   }
   // fallback: aria-label 매치
-  return document.querySelector(`button.btn-num[aria-label="${n} 선택"]`);
+  const fallback = document.querySelector(`button.btn-num[aria-label="${n} 선택"]`);
+  return isElementVisible(fallback) ? fallback : null;
 }
 
-export async function refreshSeatMap() {
-  // 관람인원 영역의 실제 새로고침 아이콘(SVG path)으로 버튼을 찾는다.
+export async function refreshSeatMap(count = 2) {
+  // 1) 관람인원 영역의 실제 새로고침 아이콘을 클릭한다.
   const path = document.querySelector('path[d^="M17.032 7.92143"]');
-  const button = path?.closest('button');
-  if (!button || button.disabled || !isElementVisible(button)) {
+  const refreshButton = path?.closest('button');
+  if (!refreshButton || refreshButton.disabled || !isElementVisible(refreshButton)) {
     throw new Error('관람인원 옆 새로고침 버튼을 찾지 못했습니다.');
   }
 
-  button.click();
-
-  // 새로고침 요청 및 좌석 DOM 반영을 기다린다.
+  refreshButton.click();
   await wait(1200);
+
+  // 2) 새로고침 후 일반 관람 인원을 지정된 수(기본 2명)로 다시 맞춘다.
+  const countButton = await waitFor(() => findCountButton(count), {
+    timeoutMs: 3000,
+    intervalMs: 100,
+  });
+  if (!countButton) {
+    throw new Error(`일반 ${count}명 선택 버튼을 찾지 못했습니다.`);
+  }
+  countButton.click();
+  await wait(500);
+
+  // 3) 인원 선택으로 좌석맵이 닫혔으면 다시 열고, 좌석 버튼이 렌더링될 때까지 기다린다.
+  if (!findSeatMapModal()) {
+    await reopenSeatMap();
+  }
+  const seatsReady = await waitFor(
+    () => [...document.querySelectorAll('button[data-seatlocno]')].some(
+      b => isElementVisible(b) && !b.disabled
+    ),
+    { timeoutMs: 5000, intervalMs: 100 }
+  );
+  if (!seatsReady) throw new Error('인원 설정 후 좌석 목록을 확인하지 못했습니다.');
+
   return true;
 }
 
@@ -237,9 +260,22 @@ export async function proceedToPayment(combo, { log, count } = {}) {
 
   doneBtn.click();
 
-  // 결제 화면으로 넘어가는 것은 사용자가 직접 진행
-  say('좌석 선택 단계 완료!');
-  say('결제 화면에서 좌석과 인원을 확인한 후 직접 진행하세요.');
+  // 선택완료 후 예매 페이지의 금액이 표시된 결제 진행 버튼까지 이동한다.
+  say('좌석 선택완료 후 결제 진행 버튼을 기다립니다.');
+  const payBtn = await waitFor(findPayButton, { timeoutMs: 8000, intervalMs: 150 });
+  if (!payBtn) {
+    throw new Error('좌석 선택 후 결제 진행 버튼을 찾지 못했습니다. 좌석/인원을 직접 확인하세요.');
+  }
 
+  say('결제 전 확인 단계로 이동합니다.');
+  payBtn.click();
+
+  // 결제 전 확인 모달까지만 열고, 최종 "결제하기" 버튼은 절대 누르지 않는다.
+  const confirmBtn = await waitFor(findConfirmPayButton, { timeoutMs: 7000, intervalMs: 150 });
+  if (!confirmBtn) {
+    throw new Error('결제 전 확인 화면을 찾지 못했습니다. 최종 결제는 진행하지 않았습니다.');
+  }
+
+  say('결제 전 확인 화면 도착. 최종 결제/인증은 직접 진행하세요.');
   return true;
 }
