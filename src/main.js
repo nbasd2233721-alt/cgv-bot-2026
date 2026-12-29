@@ -130,16 +130,28 @@ function init() {
           bell();
           blinkTitle('🔔 CGV 취소표 확인');
           detachSeatPicker();
+          let retryAfterConflict = false;
           try {
             await proceedToPayment(combo, { log: m => console.log('[cgv-bot]', m), count: n });
             banner.set('결제 전 확인 화면까지 이동했습니다. 최종 결제와 인증은 직접 진행하세요.', 'ok');
           } catch (e) {
-            banner.set(`자동 선택 중단: ${e.message} — 화면에서 직접 확인하세요.`, 'warn');
+            if (e.code === 'SEAT_CONFLICT') {
+              banner.set('선점된 좌석을 확인했습니다. 좌석맵을 갱신했고 다른 선호 좌석을 계속 탐색합니다.', 'warn');
+              retryAfterConflict = true;
+            } else {
+              banner.set(`자동 선택 중단: ${e.message} — 화면에서 직접 확인하세요.`, 'warn');
+            }
           } finally {
-            monitor?.stop();
-            monitor = null;
-            ctrl.setRunning(false);
-            attachSeatPicker();
+            if (retryAfterConflict && monitor) {
+              // createMonitor 는 매칭 발견 시 일시 정지하므로 같은 감시 인스턴스를 재시작한다.
+              monitor.start();
+              ctrl.setRunning(true);
+            } else {
+              monitor?.stop();
+              monitor = null;
+              ctrl.setRunning(false);
+              attachSeatPicker();
+            }
           }
         },
         onError: (e) => {
