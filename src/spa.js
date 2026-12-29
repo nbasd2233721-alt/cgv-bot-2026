@@ -10,6 +10,34 @@ async function waitFor(fn, { timeoutMs = 5000, intervalMs = 100 } = {}) {
   return null;
 }
 
+function findSeatConflictDialog() {
+  const pattern = /이미\\s*(선택|예매|판매)|선점|다른\\s*(고객|사용자)|선택할 수 없|예약할 수 없|판매된 좌석|좌석.*(불가|실패)/i;
+  const candidates = document.querySelectorAll(
+    '[role="alertdialog"], [role="dialog"], [class*="modal"], [class*="Modal"], [class*="alert"], [class*="Alert"]'
+  );
+  for (const el of candidates) {
+    if (!isElementVisible(el) || !pattern.test(el.textContent || '')) continue;
+    return el;
+  }
+  return null;
+}
+
+async function dismissSeatConflict() {
+  const dialog = await waitFor(findSeatConflictDialog, { timeoutMs: 900, intervalMs: 100 });
+  if (!dialog) return false;
+
+  const buttons = [...dialog.querySelectorAll('button')].filter(isElementVisible);
+  const close = buttons.find(b => /^(확인|닫기|확인했어요|ok)$/i.test((b.textContent || '').trim()))
+    || buttons.find(b => /닫기|close/i.test(
+      (b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '')
+    ));
+  if (close) {
+    close.click();
+    await waitFor(() => !isElementVisible(dialog), { timeoutMs: 2500, intervalMs: 100 });
+  }
+  return true;
+}
+
 function findDoneButton() {
   const btns = document.querySelectorAll('button');
   let best = null;
@@ -242,6 +270,18 @@ export async function proceedToPayment(combo, { log, count } = {}) {
     seatBtn.click();
 
     await wait(300);
+    if (await dismissSeatConflict()) {
+      say('다른 사용자가 먼저 좌석을 선점했습니다. 안내창을 닫고 좌석 상태를 다시 확인합니다.');
+      try {
+        // 일부 좌석만 선택된 상태가 남지 않도록 CGV 인원/좌석맵 갱신 동작을 다시 수행한다.
+        await refreshSeatMap(count || combo.length);
+      } catch (refreshError) {
+        throw new Error('좌석 선점 충돌 후 좌석맵 복구 실패: ' + refreshError.message);
+      }
+      const error = new Error('다른 사용자가 먼저 좌석을 선점했습니다. 다시 탐색합니다.');
+      error.code = 'SEAT_CONFLICT';
+      throw error;
+    }
   }
 
   // 선택완료 버튼 확인
