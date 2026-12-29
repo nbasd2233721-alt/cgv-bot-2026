@@ -11,7 +11,7 @@ async function waitFor(fn, { timeoutMs = 5000, intervalMs = 100 } = {}) {
 }
 
 function findSeatConflictDialog() {
-  const pattern = /이미\\s*(선택|예매|판매)|선점|다른\\s*(고객|사용자)|선택할 수 없|예약할 수 없|판매된 좌석|좌석.*(불가|실패)/i;
+  const pattern = /이미\s*(선택|예매|판매)|선점|다른\s*(고객|사용자)|선택할 수 없|예약할 수 없|판매된 좌석|좌석.*(불가|실패)/i;
   const candidates = document.querySelectorAll(
     '[role="alertdialog"], [role="dialog"], [class*="modal"], [class*="Modal"], [class*="alert"], [class*="Alert"]'
   );
@@ -31,10 +31,9 @@ async function dismissSeatConflict() {
     || buttons.find(b => /닫기|close/i.test(
       (b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '')
     ));
-  if (close) {
-    close.click();
-    await waitFor(() => !isElementVisible(dialog), { timeoutMs: 2500, intervalMs: 100 });
-  }
+  if (!close) throw new Error('좌석 선점 안내창의 확인 버튼을 찾지 못했습니다. 화면을 직접 확인하세요.');
+  close.click();
+  await waitFor(() => !isElementVisible(dialog), { timeoutMs: 2500, intervalMs: 100 });
   return true;
 }
 
